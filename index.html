@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Zr voids</title>
+<style>
+  :root { --bg: #ffffff; --fg: #1f1f1f; --muted: #8a8a8a; --line: #e4e4e4; --accent: #d62728; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  #gate { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #gate input { width: 220px; padding: 10px 12px; font-size: 16px; border: 1px solid var(--line);
+    border-radius: 6px; outline: none; text-align: center; letter-spacing: 0.1em; }
+  #gate input:focus { border-color: #999; }
+  #gate.bad input { border-color: var(--accent); animation: shake 0.3s; }
+  @keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  #app { display: none; height: 100%; flex-direction: column; }
+  #app.on { display: flex; }
+  header { display: flex; align-items: baseline; gap: 18px; padding: 10px 16px 0; border-bottom: 1px solid var(--line);
+    flex-wrap: wrap; }
+  header h1 { font-size: 15px; font-weight: 600; margin: 0 8px 8px 0; }
+  .tab { border: 0; background: none; font: inherit; color: var(--muted); padding: 4px 2px 8px; cursor: pointer;
+    border-bottom: 2px solid transparent; }
+  .tab.on { color: var(--fg); border-bottom-color: var(--fg); }
+  #lede { padding: 8px 16px; color: #444; min-height: 2.2em; }
+  #main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  #plot { min-height: 0; }
+  #side { border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  #ctrl { display: flex; gap: 6px; padding: 10px 14px 6px; flex-wrap: wrap; align-items: center; }
+  #ctrl button { border: 1px solid var(--line); background: #fff; color: var(--fg); border-radius: 5px;
+    padding: 4px 10px; font: inherit; cursor: pointer; }
+  #ctrl button.on { border-color: #333; }
+  #ctrl .sp { flex: 1; }
+  #view { flex: 1; min-height: 0; }
+  #info { padding: 6px 14px 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-height: 2.6em; }
+  #info b { color: var(--fg); font-weight: 600; }
+  #limits { display: none; padding: 8px 24px 24px; max-width: 760px; overflow: auto; }
+  #limits h2 { font-size: 14px; margin: 18px 0 6px; }
+  #limits li { margin: 4px 0; }
+  .legend { color: var(--muted); font-size: 12px; padding: 0 14px 8px; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 10px; vertical-align: -1px; }
+  @media (max-width: 900px) {
+    #main { grid-template-columns: 1fr; grid-template-rows: 50vh auto; }
+    #side { border-left: 0; border-top: 1px solid var(--line); min-height: 70vh; }
+  }
+</style>
+</head>
+<body>
+<form id="gate" autocomplete="off"><input id="pw" type="password" autofocus aria-label="password"></form>
+<div id="app">
+  <header>
+    <h1>Voids in zirconium</h1>
+    <button class="tab on" data-t="path">One void, many shapes</button>
+    <button class="tab" data-t="size">Voids by size</button>
+    <button class="tab" data-t="loop">Void or loop?</button>
+    <button class="tab" data-t="limits">What this is and is not</button>
+  </header>
+  <div id="lede"></div>
+  <div id="main">
+    <div id="plot"></div>
+    <div id="side">
+      <div id="ctrl"></div>
+      <div id="view"></div>
+      <div class="legend" id="legend"></div>
+      <div id="info"></div>
+    </div>
+  </div>
+  <div id="limits">
+    <h2>What you are looking at</h2>
+    <ul>
+      <li>Atomistic simulations of hcp zirconium with one interatomic potential (Mendelev–Ackland 2007, “#2”), at zero temperature.</li>
+      <li>A void is drawn as the surface of the empty space: where a probe sphere of radius <span id="rp"></span> Å fits between atoms (alpha-shape construction, OVITO). Perfect crystal has no such space, so every surface shown is real empty volume.</li>
+      <li>Shapes and paths were found by <i>continuation probes</i>: a small balanced push on a few atoms is increased and released along a continuous path, which lands on the transition state of the change the push suggests (each one checked: exactly one unstable direction). No final shape is assumed.</li>
+      <li>Energies: formation energies relative to perfect crystal; path energies relative to the starting void.</li>
+    </ul>
+    <h2>Limits</h2>
+    <ul>
+      <li><b>One potential.</b> This potential is known to rank voids and dislocation loops differently from first-principles (DFT) calculations. The trends here transfer to real Zr only with a better model; the same probes can drive a machine-learned potential, which is the route to Zircaloy.</li>
+      <li><b>Best found, not proven best.</b> The lowest shapes are the lowest these searches reached. For 30 vacancies the search was still finding lower shapes when stopped.</li>
+      <li><b>Loop shapes</b> are cut from flat platelets, not optimised.</li>
+      <li><b>“No change found”</b> depends on the push: some pushes find no collapse where others do.</li>
+      <li><b>Zero temperature</b>: energies and barriers, no rates or entropy yet.</li>
+    </ul>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script>
+"use strict";
+const SALT = "bILnVkkFSttSHPouy3QtLg==", ITER = 600000;
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+let KEY = null, D = null;
+
+async function deriveKey(pw) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(SALT), iterations: ITER, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+}
+async function decrypt(url) {
+  const buf = new Uint8Array(await (await fetch(url, { cache: "no-store" })).arrayBuffer());
+  return crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, KEY, buf.slice(12));
+}
+const HASH = new URLSearchParams(location.hash.slice(1));
+async function unlock(pw) {
+  const gate = document.getElementById("gate");
+  gate.classList.remove("bad");
+  try {
+    KEY = await deriveKey(pw);
+    D = JSON.parse(new TextDecoder().decode(await decrypt("d/data.bin")));
+  } catch (err) { void gate.offsetWidth; gate.classList.add("bad"); return; }
+  gate.remove();
+  document.getElementById("app").classList.add("on");
+  document.getElementById("rp").textContent = D.probe_radius;
+  show(HASH.get("t") || "path");
+}
+document.getElementById("gate").addEventListener("submit", e => { e.preventDefault(); unlock(document.getElementById("pw").value); });
+if (HASH.get("key")) unlock(HASH.get("key"));
+
+// ---- common ----------------------------------------------------------------
+const CFG = { responsive: true, displaylogo: false, modeBarButtonsToRemove: ["select2d", "lasso2d", "autoScale2d", "toImage"] };
+const AX = { zeroline: false, gridcolor: "#efefef", linecolor: "#d0d0d0", ticks: "outside", tickcolor: "#d0d0d0" };
+const VOID = "#3b6fb6", BASAL = "#ff7f0e", PRISM = "#2ca02c", GREY = "#9a9a9a";
+let tab = null, timer = null;
+const $ = id => document.getElementById(id);
+
+function meshTrace(m, color = VOID, opacity = 1) {
+  return { type: "mesh3d", x: m.x, y: m.y, z: m.z, i: m.i, j: m.j, k: m.k, color, opacity,
+    flatshading: false, hoverinfo: "skip",
+    lighting: { ambient: 0.45, diffuse: 0.85, specular: 0.35, roughness: 0.45, fresnel: 0.2 },
+    lightposition: { x: 1000, y: 1500, z: 2500 } };
+}
+function scene(r) {
+  const ax = { range: [-r, r], visible: false };
+  return { xaxis: ax, yaxis: ax, zaxis: ax, aspectmode: "cube",
+    camera: { eye: { x: 1.25, y: -1.35, z: 0.8 }, up: { x: 0, y: 0, z: 1 } }, bgcolor: "#fff" };
+}
+function draw3d(traces, r, eye = null) {
+  const el = $("view");
+  const cam = el.layout && el.layout.scene && el.layout.scene.camera;
+  const layout = { margin: { l: 0, r: 0, t: 0, b: 0 }, showlegend: false, scene: scene(r), paper_bgcolor: "#fff" };
+  if (eye) layout.scene.camera = { eye, up: { x: 0, y: 0, z: 1 } };   // a new object: its own view
+  else if (cam) layout.scene.camera = cam;   // the same object: keep the viewer's rotation
+  Plotly.react("view", traces, layout, { displaylogo: false, responsive: true, modeBarButtonsToRemove: ["toImage"] });
+}
+function stopPlay() { if (timer) clearInterval(timer); timer = null; const b = $("play"); if (b) b.textContent = "▶"; }
+function controls(html) { $("ctrl").innerHTML = html; }
+function mark(xs, ys) {   // ring around the selected point (last trace of the 2D plot)
+  const n = $("plot").data.length;
+  Plotly.restyle("plot", { x: [xs], y: [ys] }, [n - 1]);
+}
+const ring = (xa = "x", ya = "y") => ({ x: [], y: [], xaxis: xa, yaxis: ya, mode: "markers", hoverinfo: "skip",
+  showlegend: false, marker: { size: 15, color: "rgba(0,0,0,0)", line: { color: "#111", width: 2 } } });
+
+function show(t) {
+  stopPlay();
+  tab = t;
+  history.replaceState(null, "", "#t=" + t);
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+  const lim = t === "limits";
+  $("main").style.display = lim ? "none" : "grid";
+  $("limits").style.display = lim ? "block" : "none";
+  $("legend").innerHTML = "";
+  if (lim) { $("lede").textContent = ""; return; }
+  Plotly.purge("plot"); Plotly.purge("view");
+  ({ path: showPath, size: showSize, loop: showLoop })[t]();
+}
+document.querySelectorAll(".tab").forEach(b => b.onclick = () => show(b.dataset.t));
+
+// ---- 1. one void, many shapes ----------------------------------------------
+function showPath() {
+  const P = D.path, n = P.length;
+  $("lede").innerHTML = "An 11-vacancy void (11 missing atoms) rearranges one atom at a time. " +
+    "Continuation probes found each step and its barrier, with no target shape given. " +
+    `Lowest energy found: <b>${P[n - 1].energy.toFixed(2)} eV</b>; the void becomes more compact (less surface).`;
+  // energy profile: minimum k at x = k, saddle between k-1 and k at x = k - 0.5
+  const ex = [], ey = [];
+  P.forEach((s, k) => { if (k > 0 && s.saddle !== null) { ex.push(k - 0.5); ey.push(s.saddle); } ex.push(k); ey.push(s.energy); });
+  const tr = [
+    { x: ex, y: ey, mode: "lines", line: { color: "#bbb", width: 1.5, shape: "spline", smoothing: 0.6 }, hoverinfo: "skip", showlegend: false },
+    { x: P.map((_, k) => k), y: P.map(s => s.energy), mode: "markers", name: "shape (energy minimum)",
+      marker: { size: 10, color: VOID }, customdata: P.map((_, k) => k), hovertemplate: "step %{x}: %{y:.3f} eV<extra></extra>" },
+    { x: P.slice(1).map((_, k) => k + 0.5), y: P.slice(1).map(s => s.saddle), mode: "markers", name: "barrier top (transition state)",
+      marker: { size: 7, symbol: "triangle-up", color: "#d62728" }, hovertemplate: "%{y:.3f} eV<extra></extra>" },
+    { x: P.map((_, k) => k), y: P.map(s => s.mesh.area), xaxis: "x", yaxis: "y2", mode: "lines+markers", name: "void surface area",
+      line: { color: VOID, width: 1.5 }, marker: { size: 6, color: VOID }, customdata: P.map((_, k) => k),
+      hovertemplate: "%{y:.0f} Å²<extra></extra>", showlegend: false },
+    ring(),
+  ];
+  Plotly.newPlot("plot", tr, {
+    margin: { l: 62, r: 12, t: 10, b: 44 }, hovermode: "closest", paper_bgcolor: "#fff", plot_bgcolor: "#fff",
+    font: { size: 12, color: "#333" }, legend: { orientation: "h", x: 0, y: 1.0, yanchor: "bottom" },
+    xaxis: { ...AX, title: { text: "step (one atom moves)" }, dtick: 1, anchor: "y2" },
+    yaxis: { ...AX, domain: [0.36, 1], title: { text: "energy (eV)" } },
+    yaxis2: { ...AX, domain: [0, 0.28], title: { text: "surface (Å²)" } },
+  }, CFG);
+  $("plot").on("plotly_click", ev => { const p = ev.points.find(q => q.customdata !== undefined); if (p) { stopPlay(); pick(p.customdata); } });
+  controls('<span class="sp"></span><button id="play">▶</button><button id="prev">‹</button><button id="next">›</button>');
+  let cur = 0;
+  function pick(k) {
+    cur = k;
+    const s = P[k], R = 9;
+    draw3d([meshTrace(s.mesh)], R);
+    mark([k], [s.energy]);
+    $("info").innerHTML = `<b>step ${k}</b> &nbsp; energy ${s.energy.toFixed(3)} eV` +
+      (s.saddle !== null ? ` &nbsp; (barrier top before it ${s.saddle.toFixed(3)} eV)` : "") +
+      ` &nbsp; surface <b>${s.mesh.area.toFixed(0)} Å²</b> &nbsp; volume ${s.mesh.volume.toFixed(0)} Å³`;
+  }
+  $("prev").onclick = () => { stopPlay(); if (cur > 0) pick(cur - 1); };
+  $("next").onclick = () => { stopPlay(); if (cur < n - 1) pick(cur + 1); };
+  $("play").onclick = () => { if (timer) return stopPlay(); $("play").textContent = "❚❚";
+    timer = setInterval(() => pick((cur + 1) % n), 1100); };
+  pick(0);
+}
+
+// ---- 2. voids by size ------------------------------------------------------
+function showSize() {
+  const S = D.sizes, F = S.formation, ns = F.sizes;
+  $("lede").innerHTML = "Voids from 11 to 400 missing atoms. Their energy follows the published continuum law for this " +
+    "potential within a few per cent; flat cracks and dislocation loops of the same size cost more.";
+  const v = o => ns.filter(n => o[n] !== undefined);
+  const tr = [
+    { x: F.cavity_law.n, y: F.cavity_law.e, mode: "lines", name: "continuum law (Varvenne et al. 2014)", line: { color: "#bbb", width: 2 }, hoverinfo: "skip" },
+    { x: v(F.basal_open), y: v(F.basal_open).map(n => F.basal_open[n]), mode: "lines+markers", name: "flat crack (basal)", line: { color: BASAL, dash: "dot", width: 1.2 }, marker: { size: 5, color: "#fff", line: { color: BASAL, width: 1 } }, hovertemplate: "%{y:.1f} eV<extra></extra>" },
+    { x: v(F.basal_collapsed), y: v(F.basal_collapsed).map(n => F.basal_collapsed[n]), mode: "lines+markers", name: "basal loop", line: { color: BASAL, width: 1.6 }, marker: { size: 6, color: BASAL }, hovertemplate: "%{y:.1f} eV<extra></extra>" },
+    { x: v(F.prismatic_collapsed), y: v(F.prismatic_collapsed).map(n => F.prismatic_collapsed[n]), mode: "lines+markers", name: "prismatic loop", line: { color: PRISM, width: 1.6 }, marker: { size: 6, color: PRISM }, hovertemplate: "%{y:.1f} eV<extra></extra>" },
+    { x: ns, y: ns.map(n => F.sphere[n]), mode: "lines+markers", name: "void", line: { color: VOID, width: 2.4 }, marker: { size: 10, color: VOID },
+      customdata: ns.map(n => String(n)), hovertemplate: "%{x} vacancies: %{y:.1f} eV<extra></extra>" },
+    { x: [30], y: [S.flood30.ef], mode: "markers", name: "best 30-vacancy void found", marker: { size: 13, symbol: "star", color: "#d62728" },
+      customdata: ["flood30"], hovertemplate: "%{y:.1f} eV<extra></extra>" },
+    ring(),
+  ];
+  Plotly.newPlot("plot", tr, {
+    margin: { l: 62, r: 12, t: 10, b: 44 }, hovermode: "closest", paper_bgcolor: "#fff", plot_bgcolor: "#fff",
+    font: { size: 12, color: "#333" }, legend: { x: 0.01, y: 0.99, bgcolor: "rgba(255,255,255,0.8)", font: { size: 11 } },
+    xaxis: { ...AX, title: { text: "number of vacancies" }, type: "log", tickvals: [10, 20, 30, 50, 100, 200, 400] },
+    yaxis: { ...AX, title: { text: "formation energy (eV)" }, type: "log", tickvals: [10, 20, 50, 100, 200, 500] },
+  }, CFG);
+  $("plot").on("plotly_click", ev => { const p = ev.points.find(q => q.customdata !== undefined); if (p) pick(p.customdata); });
+  controls('<span>pick a void on the chart, or</span><button id="prev">‹ smaller</button><button id="next">larger ›</button>' +
+    '<span class="sp"></span><button id="b30">best 30</button>');
+  let cur = "11";
+  function pick(key) {
+    cur = key;
+    const R = 20;
+    if (key === "flood30") {
+      const m = S.flood30.mesh, ref = S.shapes["30"];
+      draw3d([meshTrace(m, "#d62728")], R);
+      mark([30], [S.flood30.ef]);
+      $("info").innerHTML = `<b>best 30-vacancy void found</b> &nbsp; ${S.flood30.de.toFixed(2)} eV below the sphere cut` +
+        ` &nbsp; surface <b>${m.area.toFixed(0)} Å²</b> (sphere cut ${ref.area.toFixed(0)} Å²) &nbsp; volume ${m.volume.toFixed(0)} Å³`;
+      return;
+    }
+    const m = S.shapes[key], n = +key;
+    draw3d([meshTrace(m)], R);
+    mark([n], [F.sphere[key]]);
+    $("info").innerHTML = `<b>${n} vacancies</b> &nbsp; formation energy ${F.sphere[key].toFixed(1)} eV` +
+      ` &nbsp; radius ≈ <b>${m.r_eff.toFixed(1)} Å</b> &nbsp; surface ${m.area.toFixed(0)} Å² &nbsp; volume ${m.volume.toFixed(0)} Å³` +
+      (n === 11 ? " &nbsp; (lowest shape found)" : " &nbsp; (sphere cut, relaxed)");
+  }
+  const keys = ns.map(String);
+  $("prev").onclick = () => { const i = keys.indexOf(cur); if (i > 0) pick(keys[i - 1]); };
+  $("next").onclick = () => { const i = keys.indexOf(cur); if (i >= 0 && i < keys.length - 1) pick(keys[i + 1]); };
+  $("b30").onclick = () => pick("flood30");
+  pick("11");
+}
+
+// ---- 3. void or loop? ------------------------------------------------------
+function showLoop() {
+  const L = D.loops, B = L.barriers;
+  $("lede").innerHTML = "A flat crack of vacancies can collapse into a dislocation loop. Probes that push its faces together " +
+    "find the collapse and its barrier. The void's empty space disappears; what is left is a loop (lines) and, inside it, a stacking fault (red atoms).";
+  const bx = k => Object.keys(B[k]).map(Number).sort((a, b) => a - b);
+  const bt = (k, col, name) => ({ x: bx(k), y: bx(k).map(n => B[k][n].barrier), mode: "lines+markers", name, line: { color: col, width: 1.6 },
+    marker: { size: 8, color: bx(k).map(n => (B[k][n].certified ? col : "#fff")), line: { color: col, width: 1.5 } },
+    hovertemplate: "%{x} vacancies: %{y:.2f} eV<extra></extra>" });
+  const ux = Object.keys(L.unfault).map(Number).sort((a, b) => a - b);
+  const tr = [
+    bt("basal", BASAL, "basal crack → loop"), bt("prismatic", PRISM, "prismatic crack → loop"),
+    { x: ux, y: ux.map(n => L.unfault[n]), xaxis: "x2", yaxis: "y2", mode: "lines+markers", name: "prismatic loop: fault swept out",
+      line: { color: "#7b4fb0", width: 1.6 }, marker: { size: 8, color: "#7b4fb0" }, hovertemplate: "%{x}: %{y:+.2f} eV<extra></extra>" },
+    ring(),
+  ];
+  Plotly.newPlot("plot", tr, {
+    margin: { l: 62, r: 12, t: 10, b: 44 }, hovermode: "closest", paper_bgcolor: "#fff", plot_bgcolor: "#fff",
+    font: { size: 12, color: "#333" }, legend: { orientation: "h", x: 0, y: 1.0, yanchor: "bottom", font: { size: 11 } },
+    xaxis: { ...AX, title: { text: "vacancies" }, anchor: "y", domain: [0, 1] },
+    yaxis: { ...AX, domain: [0.45, 1], title: { text: "collapse barrier (eV)" }, rangemode: "tozero" },
+    xaxis2: { ...AX, title: { text: "vacancies" }, anchor: "y2" },
+    yaxis2: { ...AX, domain: [0, 0.3], title: { text: "unfaulting ΔE (eV)" }, zeroline: true, zerolinecolor: "#999" },
+  }, CFG);
+  const seqs = Object.keys(L.sequences);
+  controls(seqs.map(s => `<button data-s="${s}">${s}</button>`).join("") +
+    '<span class="sp"></span><button id="prev">‹</button><button id="next">›</button>');
+  $("legend").innerHTML = '<span class="sw" style="background:' + VOID + '"></span>empty space' +
+    '<span class="sw" style="background:#d62728"></span>stacking fault' +
+    '<span class="sw" style="background:#2ca02c"></span>perfect dislocation' +
+    '<span class="sw" style="background:#ff7f0e"></span>partial dislocation' +
+    '<span class="sw" style="background:' + GREY + '"></span>other non-crystal atoms (cores, prismatic fault)';
+  let seq = HASH.get("s") && L.sequences[HASH.get("s")] ? HASH.get("s") : seqs[seqs.length - 1];
+  let idx = Math.min(+HASH.get("i") || 0, L.sequences[seq].length - 1);
+  HASH.delete("s"); HASH.delete("i");
+  function pick(s, i) {
+    const fresh = s !== seq || !$("view").layout;
+    seq = s; idx = i;
+    history.replaceState(null, "", `#t=loop&s=${encodeURIComponent(s)}&i=${i}`);
+    document.querySelectorAll("#ctrl button[data-s]").forEach(b => b.classList.toggle("on", b.dataset.s === s));
+    const st = L.sequences[s][i];
+    const tr = [];
+    if (st.mesh) tr.push(meshTrace(st.mesh, VOID, 0.9));
+    const pts = (a, col, size) => ({ type: "scatter3d", mode: "markers", x: a.map(p => p[0]), y: a.map(p => p[1]), z: a.map(p => p[2]),
+      marker: { size, color: col, opacity: 0.85 }, hoverinfo: "skip" });
+    if (st.fcc.length) tr.push(pts(st.fcc, "#d62728", 2.6));
+    if (st.other.length) tr.push(pts(st.other, GREY, 1.6));
+    for (const ln of st.lines) tr.push({ type: "scatter3d", mode: "lines", x: ln.p.map(p => p[0]), y: ln.p.map(p => p[1]), z: ln.p.map(p => p[2]),
+      line: { width: 7, color: ln.perfect ? "#2ca02c" : "#ff7f0e" }, hoverinfo: "skip" });
+    const n = +s.split(" ")[0];
+    const eye = s.includes("prismatic") ? { x: 1.75, y: -0.55, z: 0.75 } : { x: 1.3, y: -1.3, z: 0.95 };
+    // view box from the data (a 400-vacancy loop is ~33 Å in radius)
+    let ext = 8;
+    for (const t of tr) for (const c of [t.x, t.y, t.z]) for (const v of c) ext = Math.max(ext, Math.abs(v));
+    draw3d(tr, Math.ceil(ext * 1.08), fresh ? eye : null);
+    const kind = s.split(" ")[1];
+    const B0 = B[kind] && B[kind][n];
+    mark([], []);
+    $("info").innerHTML = `<b>${s}: ${st.label}</b> &nbsp; formation energy ${st.ef.toFixed(1)} eV` +
+      (i > 0 ? ` &nbsp; (${st.de.toFixed(1)} eV vs the crack)` : (B0 ? ` &nbsp; collapse barrier ${B0.barrier.toFixed(2)} eV` : "")) +
+      (st.mesh ? ` &nbsp; empty volume ${st.mesh.volume.toFixed(0)} Å³` : " &nbsp; no empty space left") +
+      (st.line_length ? ` &nbsp; loop line ${st.line_length.toFixed(0)} Å` : "");
+  }
+  document.querySelectorAll("#ctrl button[data-s]").forEach(b => b.onclick = () => pick(b.dataset.s, 0));
+  $("prev").onclick = () => { if (idx > 0) pick(seq, idx - 1); };
+  $("next").onclick = () => { if (idx < L.sequences[seq].length - 1) pick(seq, idx + 1); };
+  pick(seq, idx);
+}
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowLeft" && $("prev")) $("prev").click();
+  if (e.key === "ArrowRight" && $("next")) $("next").click();
+});
+</script>
+</body>
+</html>
