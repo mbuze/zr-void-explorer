@@ -39,6 +39,7 @@
   #limits { display: none; padding: 8px 24px 24px; max-width: 760px; overflow: auto; }
   #limits h2 { font-size: 14px; margin: 18px 0 6px; }
   #limits li { margin: 4px 0; }
+  #limits p { margin: 4px 0 8px; }
   .legend { color: var(--muted); font-size: 12px; padding: 0 14px 8px; }
   .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 10px; vertical-align: -1px; }
   @media (max-width: 900px) {
@@ -52,10 +53,10 @@
 <div id="app">
   <header>
     <h1>Voids in zirconium</h1>
-    <button class="tab on" data-t="path">One void, many shapes</button>
-    <button class="tab" data-t="size">Voids by size</button>
-    <button class="tab" data-t="loop">Void or loop?</button>
-    <button class="tab" data-t="limits">What this is and is not</button>
+    <button class="tab on" data-t="path">Path</button>
+    <button class="tab" data-t="size">Size</button>
+    <button class="tab" data-t="loop">Void or loop</button>
+    <button class="tab" data-t="limits">Method and limits</button>
   </header>
   <div id="lede"></div>
   <div id="main">
@@ -68,20 +69,25 @@
     </div>
   </div>
   <div id="limits">
-    <h2>What you are looking at</h2>
-    <ul>
-      <li>Atomistic simulations of hcp zirconium with one interatomic potential (Mendelev–Ackland 2007, “#2”), at zero temperature.</li>
-      <li>A void is drawn as the surface of the empty space: where a probe sphere of radius <span id="rp"></span> Å fits between atoms (alpha-shape construction, OVITO). Perfect crystal has no such space, so every surface shown is real empty volume.</li>
-      <li>Shapes and paths were found by <i>continuation probes</i>: a small balanced push on a few atoms is increased and released along a continuous path, which lands on the transition state of the change the push suggests (each one checked: exactly one unstable direction). No final shape is assumed.</li>
-      <li>Energies: formation energies relative to perfect crystal; path energies relative to the starting void.</li>
-    </ul>
+    <h2>Model</h2>
+    <p>hcp Zr, EAM potential of Mendelev and Ackland (2007, no. 2), T = 0, periodic cells of 4,500 to 83,200 sites.
+    Formation energy E<sub>f</sub> relative to perfect crystal.</p>
+    <h2>Void surface</h2>
+    <p>Boundary of the region a probe sphere of radius <span id="rp"></span> Å can occupy without containing an atom centre
+    (alpha shape; Stukowski, JOM 66, 399, 2014). Perfect hcp has no such region (largest empty sphere 2.28 Å).
+    The surface passes through the centres of the surface atoms. Size is given as
+    R = (3NΩ/4π)<sup>1/3</sup>, Ω = √3a²c/4 = 23.4 Å³, for N vacancies.</p>
+    <h2>Search</h2>
+    <p>From a minimum x<sub>0</sub>, follow ∇E(x) = λf by pseudo-arclength continuation, with Σ<sub>i</sub>f<sub>i</sub> = 0.
+    Each return to λ = 0 is a critical point of E. Index 1 is checked by Hessian eigensolve; descent along
+    ±v (unstable mode) gives the two minima it joins. Higher-index returns are refined to index 1 by a dimer search.</p>
     <h2>Limits</h2>
     <ul>
-      <li><b>One potential.</b> This potential is known to rank voids and dislocation loops differently from first-principles (DFT) calculations. The trends here transfer to real Zr only with a better model; the same probes can drive a machine-learned potential, which is the route to Zircaloy.</li>
-      <li><b>Best found, not proven best.</b> The lowest shapes are the lowest these searches reached. For 30 vacancies the search was still finding lower shapes when stopped.</li>
-      <li><b>Loop shapes</b> are cut from flat platelets, not optimised.</li>
-      <li><b>“No change found”</b> depends on the push: some pushes find no collapse where others do.</li>
-      <li><b>Zero temperature</b>: energies and barriers, no rates or entropy yet.</li>
+      <li>One potential. It orders voids and loops differently from DFT.</li>
+      <li>Lowest states are the lowest found. The 30-vacancy search had not converged.</li>
+      <li>Loops start from cut flat cracks; loop shapes are not optimised.</li>
+      <li>A push that finds no change does not exclude one.</li>
+      <li>No temperature: energies and barriers, not rates.</li>
     </ul>
   </div>
 </div>
@@ -120,6 +126,7 @@ if (HASH.get("key")) unlock(HASH.get("key"));
 // ---- common ----------------------------------------------------------------
 const CFG = { responsive: true, displaylogo: false, modeBarButtonsToRemove: ["select2d", "lasso2d", "autoScale2d", "toImage"] };
 const AX = { zeroline: false, gridcolor: "#efefef", linecolor: "#d0d0d0", ticks: "outside", tickcolor: "#d0d0d0" };
+const OMEGA = 23.42;   // atomic volume √3a²c/4 (Å³), potential no. 2
 const VOID = "#3b6fb6", BASAL = "#ff7f0e", PRISM = "#2ca02c", GREY = "#9a9a9a";
 let tab = null, timer = null;
 const $ = id => document.getElementById(id);
@@ -170,17 +177,17 @@ document.querySelectorAll(".tab").forEach(b => b.onclick = () => show(b.dataset.
 // ---- 1. one void, many shapes ----------------------------------------------
 function showPath() {
   const P = D.path, n = P.length;
-  $("lede").innerHTML = "An 11-vacancy void (11 missing atoms) rearranges one atom at a time. " +
-    "Continuation probes found each step and its barrier, with no target shape given. " +
-    `Lowest energy found: <b>${P[n - 1].energy.toFixed(2)} eV</b>; the void becomes more compact (less surface).`;
+  $("lede").innerHTML = "11 vacancies. Route with the lowest highest barrier from the given void to the lowest state found; " +
+    `one atom moves per step. Lowest state: ${P[n - 1].energy.toFixed(2)} eV, surface ${P[n - 1].mesh.area.toFixed(0)} Å² ` +
+    `(start ${P[0].mesh.area.toFixed(0)} Å²).`;
   // energy profile: minimum k at x = k, saddle between k-1 and k at x = k - 0.5
   const ex = [], ey = [];
   P.forEach((s, k) => { if (k > 0 && s.saddle !== null) { ex.push(k - 0.5); ey.push(s.saddle); } ex.push(k); ey.push(s.energy); });
   const tr = [
     { x: ex, y: ey, mode: "lines", line: { color: "#bbb", width: 1.5, shape: "spline", smoothing: 0.6 }, hoverinfo: "skip", showlegend: false },
-    { x: P.map((_, k) => k), y: P.map(s => s.energy), mode: "markers", name: "shape (energy minimum)",
+    { x: P.map((_, k) => k), y: P.map(s => s.energy), mode: "markers", name: "minimum",
       marker: { size: 10, color: VOID }, customdata: P.map((_, k) => k), hovertemplate: "step %{x}: %{y:.3f} eV<extra></extra>" },
-    { x: P.slice(1).map((_, k) => k + 0.5), y: P.slice(1).map(s => s.saddle), mode: "markers", name: "barrier top (transition state)",
+    { x: P.slice(1).map((_, k) => k + 0.5), y: P.slice(1).map(s => s.saddle), mode: "markers", name: "transition state",
       marker: { size: 7, symbol: "triangle-up", color: "#d62728" }, hovertemplate: "%{y:.3f} eV<extra></extra>" },
     { x: P.map((_, k) => k), y: P.map(s => s.mesh.area), xaxis: "x", yaxis: "y2", mode: "lines+markers", name: "void surface area",
       line: { color: VOID, width: 1.5 }, marker: { size: 6, color: VOID }, customdata: P.map((_, k) => k),
@@ -190,8 +197,8 @@ function showPath() {
   Plotly.newPlot("plot", tr, {
     margin: { l: 62, r: 12, t: 10, b: 44 }, hovermode: "closest", paper_bgcolor: "#fff", plot_bgcolor: "#fff",
     font: { size: 12, color: "#333" }, legend: { orientation: "h", x: 0, y: 1.0, yanchor: "bottom" },
-    xaxis: { ...AX, title: { text: "step (one atom moves)" }, dtick: 1, anchor: "y2" },
-    yaxis: { ...AX, domain: [0.36, 1], title: { text: "energy (eV)" } },
+    xaxis: { ...AX, title: { text: "step" }, dtick: 1, anchor: "y2" },
+    yaxis: { ...AX, domain: [0.36, 1], title: { text: "E − E(start) (eV)" } },
     yaxis2: { ...AX, domain: [0, 0.28], title: { text: "surface (Å²)" } },
   }, CFG);
   $("plot").on("plotly_click", ev => { const p = ev.points.find(q => q.customdata !== undefined); if (p) { stopPlay(); pick(p.customdata); } });
@@ -202,9 +209,9 @@ function showPath() {
     const s = P[k], R = 9;
     draw3d([meshTrace(s.mesh)], R);
     mark([k], [s.energy]);
-    $("info").innerHTML = `<b>step ${k}</b> &nbsp; energy ${s.energy.toFixed(3)} eV` +
-      (s.saddle !== null ? ` &nbsp; (barrier top before it ${s.saddle.toFixed(3)} eV)` : "") +
-      ` &nbsp; surface <b>${s.mesh.area.toFixed(0)} Å²</b> &nbsp; volume ${s.mesh.volume.toFixed(0)} Å³`;
+    $("info").innerHTML = `<b>step ${k}</b> &nbsp; E ${s.energy.toFixed(3)} eV` +
+      (s.saddle !== null ? ` &nbsp; transition state ${s.saddle.toFixed(3)} eV` : "") +
+      ` &nbsp; surface ${s.mesh.area.toFixed(0)} Å²`;
   }
   $("prev").onclick = () => { stopPlay(); if (cur > 0) pick(cur - 1); };
   $("next").onclick = () => { stopPlay(); if (cur < n - 1) pick(cur + 1); };
@@ -216,17 +223,18 @@ function showPath() {
 // ---- 2. voids by size ------------------------------------------------------
 function showSize() {
   const S = D.sizes, F = S.formation, ns = F.sizes;
-  $("lede").innerHTML = "Voids from 11 to 400 missing atoms. Their energy follows the published continuum law for this " +
-    "potential within a few per cent; flat cracks and dislocation loops of the same size cost more.";
+  $("lede").innerHTML = "E<sub>f</sub>(N). Voids: relaxed sphere cuts (N = 11: lowest state found). " +
+    "Grey: continuum cavity law with parameters fitted to this potential by Varvenne et al. (2014). " +
+    "At every N the void is below the loops.";
   const v = o => ns.filter(n => o[n] !== undefined);
   const tr = [
-    { x: F.cavity_law.n, y: F.cavity_law.e, mode: "lines", name: "continuum law (Varvenne et al. 2014)", line: { color: "#bbb", width: 2 }, hoverinfo: "skip" },
-    { x: v(F.basal_open), y: v(F.basal_open).map(n => F.basal_open[n]), mode: "lines+markers", name: "flat crack (basal)", line: { color: BASAL, dash: "dot", width: 1.2 }, marker: { size: 5, color: "#fff", line: { color: BASAL, width: 1 } }, hovertemplate: "%{y:.1f} eV<extra></extra>" },
+    { x: F.cavity_law.n, y: F.cavity_law.e, mode: "lines", name: "cavity law (fit)", line: { color: "#bbb", width: 2 }, hoverinfo: "skip" },
+    { x: v(F.basal_open), y: v(F.basal_open).map(n => F.basal_open[n]), mode: "lines+markers", name: "cut flat crack (basal)", line: { color: BASAL, dash: "dot", width: 1.2 }, marker: { size: 5, color: "#fff", line: { color: BASAL, width: 1 } }, hovertemplate: "%{y:.1f} eV<extra></extra>" },
     { x: v(F.basal_collapsed), y: v(F.basal_collapsed).map(n => F.basal_collapsed[n]), mode: "lines+markers", name: "basal loop", line: { color: BASAL, width: 1.6 }, marker: { size: 6, color: BASAL }, hovertemplate: "%{y:.1f} eV<extra></extra>" },
     { x: v(F.prismatic_collapsed), y: v(F.prismatic_collapsed).map(n => F.prismatic_collapsed[n]), mode: "lines+markers", name: "prismatic loop", line: { color: PRISM, width: 1.6 }, marker: { size: 6, color: PRISM }, hovertemplate: "%{y:.1f} eV<extra></extra>" },
     { x: ns, y: ns.map(n => F.sphere[n]), mode: "lines+markers", name: "void", line: { color: VOID, width: 2.4 }, marker: { size: 10, color: VOID },
       customdata: ns.map(n => String(n)), hovertemplate: "%{x} vacancies: %{y:.1f} eV<extra></extra>" },
-    { x: [30], y: [S.flood30.ef], mode: "markers", name: "best 30-vacancy void found", marker: { size: 13, symbol: "star", color: "#d62728" },
+    { x: [30], y: [S.flood30.ef], mode: "markers", name: "lowest 30-vacancy void found", marker: { size: 13, symbol: "star", color: "#d62728" },
       customdata: ["flood30"], hovertemplate: "%{y:.1f} eV<extra></extra>" },
     ring(),
   ];
@@ -237,8 +245,8 @@ function showSize() {
     yaxis: { ...AX, title: { text: "formation energy (eV)" }, type: "log", tickvals: [10, 20, 50, 100, 200, 500] },
   }, CFG);
   $("plot").on("plotly_click", ev => { const p = ev.points.find(q => q.customdata !== undefined); if (p) pick(p.customdata); });
-  controls('<span>pick a void on the chart, or</span><button id="prev">‹ smaller</button><button id="next">larger ›</button>' +
-    '<span class="sp"></span><button id="b30">best 30</button>');
+  controls('<button id="prev">‹</button><button id="next">›</button>' +
+    '<span class="sp"></span><button id="b30">lowest 30</button>');
   let cur = "11";
   function pick(key) {
     cur = key;
@@ -247,16 +255,16 @@ function showSize() {
       const m = S.flood30.mesh, ref = S.shapes["30"];
       draw3d([meshTrace(m, "#d62728")], R);
       mark([30], [S.flood30.ef]);
-      $("info").innerHTML = `<b>best 30-vacancy void found</b> &nbsp; ${S.flood30.de.toFixed(2)} eV below the sphere cut` +
-        ` &nbsp; surface <b>${m.area.toFixed(0)} Å²</b> (sphere cut ${ref.area.toFixed(0)} Å²) &nbsp; volume ${m.volume.toFixed(0)} Å³`;
+      $("info").innerHTML = `<b>N = 30, lowest found</b> &nbsp; ${S.flood30.de.toFixed(2)} eV below the sphere cut` +
+        ` &nbsp; surface ${m.area.toFixed(0)} Å² (sphere cut ${ref.area.toFixed(0)} Å²)`;
       return;
     }
     const m = S.shapes[key], n = +key;
     draw3d([meshTrace(m)], R);
     mark([n], [F.sphere[key]]);
-    $("info").innerHTML = `<b>${n} vacancies</b> &nbsp; formation energy ${F.sphere[key].toFixed(1)} eV` +
-      ` &nbsp; radius ≈ <b>${m.r_eff.toFixed(1)} Å</b> &nbsp; surface ${m.area.toFixed(0)} Å² &nbsp; volume ${m.volume.toFixed(0)} Å³` +
-      (n === 11 ? " &nbsp; (lowest shape found)" : " &nbsp; (sphere cut, relaxed)");
+    $("info").innerHTML = `<b>N = ${n}</b> &nbsp; E<sub>f</sub> ${F.sphere[key].toFixed(1)} eV` +
+      ` &nbsp; R ${Math.cbrt((3 * n * OMEGA) / (4 * Math.PI)).toFixed(1)} Å &nbsp; surface ${m.area.toFixed(0)} Å²` +
+      (n === 11 ? " &nbsp; lowest state found" : " &nbsp; sphere cut");
   }
   const keys = ns.map(String);
   $("prev").onclick = () => { const i = keys.indexOf(cur); if (i > 0) pick(keys[i - 1]); };
@@ -268,16 +276,17 @@ function showSize() {
 // ---- 3. void or loop? ------------------------------------------------------
 function showLoop() {
   const L = D.loops, B = L.barriers;
-  $("lede").innerHTML = "A flat crack of vacancies can collapse into a dislocation loop. Probes that push its faces together " +
-    "find the collapse and its barrier. The void's empty space disappears; what is left is a loop (lines) and, inside it, a stacking fault (red atoms).";
+  $("lede").innerHTML = "Start: a cut flat crack. A push closing its faces finds its collapse to a dislocation loop; " +
+    "the empty volume vanishes. Top: highest transition state on that route (filled: index 1 verified). " +
+    "Bottom: E(fault removed) − E(faulted loop), prismatic loops, one probe per size.";
   const bx = k => Object.keys(B[k]).map(Number).sort((a, b) => a - b);
   const bt = (k, col, name) => ({ x: bx(k), y: bx(k).map(n => B[k][n].barrier), mode: "lines+markers", name, line: { color: col, width: 1.6 },
     marker: { size: 8, color: bx(k).map(n => (B[k][n].certified ? col : "#fff")), line: { color: col, width: 1.5 } },
     hovertemplate: "%{x} vacancies: %{y:.2f} eV<extra></extra>" });
   const ux = Object.keys(L.unfault).map(Number).sort((a, b) => a - b);
   const tr = [
-    bt("basal", BASAL, "basal crack → loop"), bt("prismatic", PRISM, "prismatic crack → loop"),
-    { x: ux, y: ux.map(n => L.unfault[n]), xaxis: "x2", yaxis: "y2", mode: "lines+markers", name: "prismatic loop: fault swept out",
+    bt("basal", BASAL, "basal"), bt("prismatic", PRISM, "prismatic"),
+    { x: ux, y: ux.map(n => L.unfault[n]), xaxis: "x2", yaxis: "y2", mode: "lines+markers", name: "fault removal", showlegend: false,
       line: { color: "#7b4fb0", width: 1.6 }, marker: { size: 8, color: "#7b4fb0" }, hovertemplate: "%{x}: %{y:+.2f} eV<extra></extra>" },
     ring(),
   ];
@@ -287,16 +296,16 @@ function showLoop() {
     xaxis: { ...AX, title: { text: "vacancies" }, anchor: "y", domain: [0, 1] },
     yaxis: { ...AX, domain: [0.45, 1], title: { text: "collapse barrier (eV)" }, rangemode: "tozero" },
     xaxis2: { ...AX, title: { text: "vacancies" }, anchor: "y2" },
-    yaxis2: { ...AX, domain: [0, 0.3], title: { text: "unfaulting ΔE (eV)" }, zeroline: true, zerolinecolor: "#999" },
+    yaxis2: { ...AX, domain: [0, 0.3], title: { text: "ΔE fault removal (eV)" }, zeroline: true, zerolinecolor: "#999" },
   }, CFG);
   const seqs = Object.keys(L.sequences);
   controls(seqs.map(s => `<button data-s="${s}">${s}</button>`).join("") +
     '<span class="sp"></span><button id="prev">‹</button><button id="next">›</button>');
-  $("legend").innerHTML = '<span class="sw" style="background:' + VOID + '"></span>empty space' +
+  $("legend").innerHTML = '<span class="sw" style="background:' + VOID + '"></span>void surface' +
     '<span class="sw" style="background:#d62728"></span>stacking fault' +
     '<span class="sw" style="background:#2ca02c"></span>perfect dislocation' +
     '<span class="sw" style="background:#ff7f0e"></span>partial dislocation' +
-    '<span class="sw" style="background:' + GREY + '"></span>other non-crystal atoms (cores, prismatic fault)';
+    '<span class="sw" style="background:' + GREY + '"></span>other non-hcp atoms';
   let seq = HASH.get("s") && L.sequences[HASH.get("s")] ? HASH.get("s") : seqs[seqs.length - 1];
   let idx = Math.min(+HASH.get("i") || 0, L.sequences[seq].length - 1);
   HASH.delete("s"); HASH.delete("i");
@@ -311,7 +320,7 @@ function showLoop() {
     const pts = (a, col, size) => ({ type: "scatter3d", mode: "markers", x: a.map(p => p[0]), y: a.map(p => p[1]), z: a.map(p => p[2]),
       marker: { size, color: col, opacity: 0.85 }, hoverinfo: "skip" });
     if (st.fcc.length) tr.push(pts(st.fcc, "#d62728", 2.6));
-    if (st.other.length) tr.push(pts(st.other, GREY, 1.6));
+    if (st.other.length && !st.mesh) tr.push(pts(st.other, GREY, 1.6));   // with a surface they are its atoms
     for (const ln of st.lines) tr.push({ type: "scatter3d", mode: "lines", x: ln.p.map(p => p[0]), y: ln.p.map(p => p[1]), z: ln.p.map(p => p[2]),
       line: { width: 7, color: ln.perfect ? "#2ca02c" : "#ff7f0e" }, hoverinfo: "skip" });
     const n = +s.split(" ")[0];
@@ -323,10 +332,10 @@ function showLoop() {
     const kind = s.split(" ")[1];
     const B0 = B[kind] && B[kind][n];
     mark([], []);
-    $("info").innerHTML = `<b>${s}: ${st.label}</b> &nbsp; formation energy ${st.ef.toFixed(1)} eV` +
-      (i > 0 ? ` &nbsp; (${st.de.toFixed(1)} eV vs the crack)` : (B0 ? ` &nbsp; collapse barrier ${B0.barrier.toFixed(2)} eV` : "")) +
-      (st.mesh ? ` &nbsp; empty volume ${st.mesh.volume.toFixed(0)} Å³` : " &nbsp; no empty space left") +
-      (st.line_length ? ` &nbsp; loop line ${st.line_length.toFixed(0)} Å` : "");
+    $("info").innerHTML = `<b>N = ${n}, ${st.label}</b> &nbsp; E<sub>f</sub> ${st.ef.toFixed(1)} eV` +
+      (i > 0 ? ` &nbsp; ${st.de.toFixed(1)} eV vs crack` : (B0 ? ` &nbsp; barrier ${B0.barrier.toFixed(2)} eV` : "")) +
+      (st.mesh ? "" : " &nbsp; no empty volume") +
+      (st.line_length ? ` &nbsp; dislocation line ${st.line_length.toFixed(0)} Å` : "");
   }
   document.querySelectorAll("#ctrl button[data-s]").forEach(b => b.onclick = () => pick(b.dataset.s, 0));
   $("prev").onclick = () => { if (idx > 0) pick(seq, idx - 1); };
